@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Full Year Habit Tracker</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --primary: #2d5a27; --bg: #9a6a2a; --card: #f9f5f5; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); margin: 0; padding: 10px; font-size: 13px; }
+        
+        /* Fixed Container Size */
+        .dashboard { max-width: 1100px; margin: 10px auto; background: var(--card); padding: 15px; border-radius: 12px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #d13030; padding-bottom: 15px; margin-bottom: 15px; flex-wrap: wrap; gap: 10px; }
+        
+        /* Month Selector styling */
+        .month-selector { font-size: 20px; font-weight: bold; border: 1px solid #57cd0d; padding: 5px 10px; border-radius: 8px; cursor: pointer; color: #333; }
+        
+        .stats-top { display: flex; gap: 20px; }
+        .stat-item { background: #cadb17; padding: 8px 15px; border-radius: 8px; text-align: center; border: 1px solid #eee; }
+
+        /* Table & Scroll Fix */
+        .table-wrapper { overflow-x: auto; margin-bottom: 20px; border: 1px solid #ddd; border-radius: 8px; }
+        table { border-collapse: collapse; width: 100%; min-width: 900px; background: white; }
+        th, td { border: 1px solid #a7234f; padding: 6px; text-align: center; }
+        .habit-title { text-align: left; width: 180px; position: sticky; left: 0; background: #f1f3f4; z-index: 2; font-weight: 600; }
+        
+        /* Grid Colors */
+        .day-col { background: #6ebb08; font-size: 11px; width: 25px; }
+        input[type="checkbox"] { cursor: pointer; transform: scale(1.1); accent-color: var(--primary); }
+
+        /* Analysis Sidebar */
+        .bottom-section { display: grid; grid-template-columns: 1fr 300px; gap: 20px; }
+        @media (max-width: 800px) { .bottom-section { grid-template-columns: 1fr; } }
+        
+        .analysis-box { background: #f3ee8d; padding: 15px; border: 1px solid #ddd; border-radius: 8px; height: fit-content; }
+        .progress-bar { background: #cad01b; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 4px; }
+        .progress-fill { background: var(--primary); height: 100%; width: 0%; transition: 0.5s; }
+
+        .chart-container { background: #98df98; padding: 15px; border-radius: 8px; border: 1px solid #ddd; height: 300px; }
+        .btn-add { background: #000; color: #f5f3f3; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="dashboard">
+    <div class="header">
+        <select id="monthPicker" class="month-selector" onchange="initTracker()">
+            <option value="JANUARY">JANUARY</option>
+            <option value="FEBRUARY">FEBRUARY</option>
+            <option value="MARCH">MARCH</option>
+            <option value="APRIL">APRIL</option>
+            <option value="MAY">MAY</option>
+            <option value="JUNE">JUNE</option>
+            <option value="JULY">JULY</option>
+            <option value="AUGUST">AUGUST</option>
+            <option value="SEPTEMBER">SEPTEMBER</option>
+            <option value="OCTOBER">OCTOBER</option>
+            <option value="NOVEMBER">NOVEMBER</option>
+            <option value="DECEMBER">DECEMBER</option>
+        </select>
+        
+        <div class="stats-top">
+            <div class="stat-item">Habits: <b id="totalHabitsLabel">0</b></div>
+            <div class="stat-item">Progress: <b id="overallProgressLabel">0%</b></div>
+        </div>
+    </div>
+
+    <button class="btn-add" onclick="addNewHabit()">+ Add New Habit</button>
+
+    <div class="table-wrapper">
+        <table id="habitTable">
+            <thead>
+                <tr id="daysRow">
+                    <th class="habit-title">My Habits</th>
+                    </tr>
+            </thead>
+            <tbody id="habitBody"></tbody>
+            <tfoot>
+                <tr id="progressRow" style="background: #e98585; font-weight: bold;">
+                    <td class="habit-title">Daily Progress %</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+
+    <div class="bottom-section">
+        <div class="chart-container">
+            <canvas id="performanceChart"></canvas>
+        </div>
+
+        <div class="analysis-box">
+            <h4 style="margin: 0 0 10px 0; border-bottom: 1px solid #bd1414; padding-bottom: 5px;">Analysis (Actual vs Goal)</h4>
+            <div id="analysisBody"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let habits = ["Wake up at 3:00 AM ", "Workout- 30 min. ", "Meditation- 30 min.", "Reading- 30 min.", "Padhai -10hr"];
+    let chart;
+
+    function initTracker() {
+        const daysRow = document.getElementById('daysRow');
+        const habitBody = document.getElementById('habitBody');
+        const progressRow = document.getElementById('progressRow');
+        
+        daysRow.innerHTML = '<th class="habit-title">My Habits</th>';
+        habitBody.innerHTML = '';
+        progressRow.innerHTML = '<td class="habit-title">Daily Progress %</td>';
+
+        for (let i = 1; i <= 31; i++) {
+            daysRow.innerHTML += `<th class="day-col">${i}</th>`;
+            progressRow.innerHTML += `<td id="day-prog-${i}" style="font-size:10px;">0%</td>`;
+        }
+
+        habits.forEach((h, index) => {
+            let row = `<tr><td class="habit-title">${h}</td>`;
+            for (let i = 1; i <= 31; i++) {
+                row += `<td><input type="checkbox" class="check-day-${i}" onchange="updateStats()"></td>`;
+            }
+            row += `</tr>`;
+            habitBody.innerHTML += row;
+        });
+
+        updateStats();
+        initChart();
+    }
+
+    function addNewHabit() {
+        let name = prompt("Habit ka naam likhein:");
+        if (name) { habits.push(name); initTracker(); }
+    }
+
+    function updateStats() {
+        let dailyData = [];
+        let totalChecked = 0;
+        let possible = habits.length * 31;
+
+        for (let i = 1; i <= 31; i++) {
+            let checked = document.querySelectorAll(`.check-day-${i}:checked`).length;
+            let percent = habits.length ? Math.round((checked / habits.length) * 100) : 0;
+            document.getElementById(`day-prog-${i}`).innerText = percent + "%";
+            dailyData.push(percent);
+            totalChecked += checked;
+        }
+
+        document.getElementById('totalHabitsLabel').innerText = habits.length;
+        document.getElementById('overallProgressLabel').innerText = 
+            (possible ? Math.round((totalChecked / possible) * 100) : 0) + "%";
+
+        // Analysis sidebar update
+        const analysisBody = document.getElementById('analysisBody');
+        analysisBody.innerHTML = '';
+        const rows = document.querySelectorAll('#habitBody tr');
+        rows.forEach((row, idx) => {
+            let done = row.querySelectorAll('input:checked').length;
+            let p = Math.round((done/31)*100);
+            analysisBody.innerHTML += `
+                <div style="margin-bottom:12px;">
+                    <div style="display:flex; justify-content:space-between;">
+                        <span>${habits[idx]}</span> <b>${done}/31</b>
+                    </div>
+                    <div class="progress-bar"><div class="progress-fill" style="width:${p}%"></div></div>
+                </div>`;
+        });
+
+        if(chart) { chart.data.datasets[0].data = dailyData; chart.update(); }
+    }
+
+    function initChart() {
+        const ctx = document.getElementById('performanceChart').getContext('2d');
+        if(chart) chart.destroy();
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: Array.from({length: 31}, (_, i) => i + 1),
+                datasets: [{
+                    label: 'Daily Score %',
+                    data: new Array(31).fill(0),
+                    backgroundColor: 'rgba(45, 90, 39, 0.1)',
+                    borderColor: '#2d5a27',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 2
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 100 } } }
+        });
+    }
+
+    window.onload = initTracker;
+</script>
+</body>
+</html>
